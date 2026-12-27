@@ -36,8 +36,8 @@ The single-page web dashboard (`gti-bulk-client/static/index.html`) integrates t
 
 ### 1. Bulk IOC Search (`gti_mcp` + AbuseIPDB)
 
-<img width="2822" height="1446" alt="Bulk IOC Search2" src="https://github.com/user-attachments/assets/7a7abc55-2112-4254-8170-ae05a4701d39" />
 <img width="2834" height="1444" alt="Bulk IOC Search1" src="https://github.com/user-attachments/assets/7048436c-cff9-4ad4-805b-b58176625565" />
+<img width="2822" height="1446" alt="Bulk IOC Search2" src="https://github.com/user-attachments/assets/7a7abc55-2112-4254-8170-ae05a4701d39" />
 
 - **Automatic Refanging & Classification**: Paste mixed raw text or drag-and-drop `.csv` / `.txt` files. Automatically refangs defanged indicators (`hxxps://`, `[.]`, `(.)`, `[:]`, `[dot]`), deduplicates, and classifies into **File Hashes (MD5/SHA-1/SHA-256)**, **Domains**, **IPv4/IPv6 Addresses**, and **URLs** (safely filtering bare filenames and skipping unsupported types).
 - **Deterministic MCP Tool Dispatch**: Communicates directly with the bundled ![`gti_mcp` server](https://img.shields.io/badge/Keys-Strict%20BYOK-10B981) over standard MCP `stdio` transport with configurable concurrency (`1–20` workers).
