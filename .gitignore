@@ -1,0 +1,26 @@
+# Secrets & local environment files (NEVER commit)
+.env
+*.env
+!.env.example
+credentials.json
+cred.yaml
+*.ini
+ip_ioc_investigation_config.ini
+ssc_config.ini
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Local outputs & temporary artifacts
+*.xlsx
+*.png
+.DS_Store
+Thumbs.db

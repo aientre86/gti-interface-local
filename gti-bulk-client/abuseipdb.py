@@ -1,0 +1,219 @@
+"""AbuseIPDB enrichment for IP address indicators only.
+
+Ported from IOC_IP_Investigation.py (process_abuseipdb_data + AbuseIPDBKeyManager),
+made async with aiohttp so it runs alongside the GTI MCP calls.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import os
+import time
+from collections import Counter
+from datetime import datetime, timezone
+from typing import Any
+
+import aiohttp
+import matplotlib
+
+matplotlib.use("Agg")  # Headless backend for Linux/Docker/Render
+import matplotlib.pyplot as plt
+
+ABUSEIPDB_URL = "https://api.abuseipdb.com/api/v2/check"
+
+CATEGORY_MAPPING = {
+    1: "DNS Compromise", 2: "DNS Poisoning", 3: "Fraud Orders", 4: "DDoS Attack",
+    5: "FTP Brute-Force", 6: "Ping of Death", 7: "Phishing", 8: "Fraud VoIP",
+    9: "Open Proxy", 10: "Web Spam", 11: "Email Spam", 12: "Blog Spam",
+    13: "VPN IP", 14: "Port Scan", 15: "Hacking", 16: "SQL Injection",
+    17: "Spoofing", 18: "Brute-Force", 19: "Bad Web Bot", 20: "Exploited Host",
+    21: "Web App Attack", 22: "SSH", 23: "IoT Targeted",
+}
+
+ABUSEIPDB_COLUMNS = [
+    "AbuseIPDB | abuseConfidenceScore",
+    "AbuseIPDB | countryCode",
+    "AbuseIPDB | domain",
+    "AbuseIPDB | hostnames",
+    "AbuseIPDB | isp",
+    "AbuseIPDB | lastReportedAt",
+    "AbuseIPDB | totalReports",
+    "AbuseIPDB | Web offences",
+    "AbuseIPDB | abuseipdb link",
+]
+
+
+def default_max_age_days() -> int:
+    """Days elapsed since 1 Jan of the current year (same rule as the original script)."""
+    today = datetime.now(timezone.utc).date()
+    return max((today - datetime(today.year, 1, 1).date()).days, 1)
+
+
+class AbuseIPDBClient:
+    """Async AbuseIPDB client with key rotation (100 calls/key) and a 1.1 s rate limit."""
+
+    def __init__(self, keys: list[str] | None = None, limit_per_key: int = 100,
+                 min_interval: float = 1.1, max_age_days: int | None = None) -> None:
+        self.keys = [k.strip() for k in (keys or []) if k and k.strip()]
+        self.limit = limit_per_key
+        self.min_interval = min_interval
+        self.max_age_days = max_age_days or default_max_age_days()
+        self._idx = 0
+        self._usage = 0
+        self._key_lock = asyncio.Lock()
+        self._rate_lock = asyncio.Lock()
+        self._last_call = 0.0
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.keys)
+
+    async def _get_key(self) -> str:
+        async with self._key_lock:
+            if not self.keys:
+                return ""
+            if self._usage >= self.limit and self._idx < len(self.keys) - 1:
+                self._idx += 1
+                self._usage = 0
+            self._usage += 1
+            return self.keys[self._idx]
+
+    async def _force_rotate(self) -> bool:
+        async with self._key_lock:
+            if self._idx < len(self.keys) - 1:
+                self._idx += 1
+                self._usage = 0
+                return True
+            return False
+
+    async def _wait_rate_limit(self) -> None:
+        async with self._rate_lock:
+            wait = self.min_interval - (time.monotonic() - self._last_call)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._last_call = time.monotonic()
+
+    async def check_ip(self, session: aiohttp.ClientSession, ip: str) -> dict[str, Any]:
+        """Returns the AbuseIPDB column dict for one IP (values "NIL" when unavailable)."""
+        result: dict[str, Any] = {c: "" for c in ABUSEIPDB_COLUMNS}
+        result["AbuseIPDB | abuseipdb link"] = f"https://www.abuseipdb.com/check/{ip}"
+        if not self.enabled:
+            result["_abuseipdb_error"] = "No AbuseIPDB API key configured"
+            return result
+
+        for _ in range(2):
+            key = await self._get_key()
+            await self._wait_rate_limit()
+            try:
+                async with session.get(
+                    ABUSEIPDB_URL,
+                    headers={"Accept": "application/json", "Key": key},
+                    params={"ipAddress": ip, "maxAgeInDays": str(self.max_age_days), "verbose": "true"},
+                    timeout=aiohttp.ClientTimeout(total=15),
+                ) as resp:
+                    if resp.status == 429:
+                        if await self._force_rotate():
+                            continue
+                        result["_abuseipdb_error"] = "AbuseIPDB rate limit reached on all keys"
+                        return result
+                    if resp.status != 200:
+                        result["_abuseipdb_error"] = f"AbuseIPDB HTTP {resp.status}"
+                        return result
+                    data = (await resp.json()).get("data", {}) or {}
+            except Exception as exc:  # network / timeout
+                result["_abuseipdb_error"] = f"AbuseIPDB request failed: {exc}"
+                return result
+
+            reports = data.get("reports", []) or []
+            cats = [c for r in reports for c in (r.get("categories") or [])]
+            top = [CATEGORY_MAPPING.get(c, "Unknown") for c, _ in Counter(cats).most_common(2)]
+            result.update({
+                "AbuseIPDB | abuseConfidenceScore": data.get("abuseConfidenceScore", "NIL"),
+                "AbuseIPDB | countryCode": data.get("countryCode") or "NIL",
+                "AbuseIPDB | domain": data.get("domain") or "NIL",
+                "AbuseIPDB | hostnames": "; ".join(data.get("hostnames") or []) or "NIL",
+                "AbuseIPDB | isp": data.get("isp") or "NIL",
+                "AbuseIPDB | lastReportedAt": data.get("lastReportedAt") or "NIL",
+                "AbuseIPDB | totalReports": data.get("totalReports", "NIL"),
+                "AbuseIPDB | Web offences": top[0] if top else "NIL",
+            })
+            return result
+        return result
+
+
+def extract_abuseipdb_offence_counts(records: list[dict[str, Any]]) -> Counter[str]:
+    """Extracts and counts non-empty, non-NIL AbuseIPDB Web offences from bulk search records."""
+    offences_list: list[str] = []
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        item = rec.get("AbuseIPDB | Web offences")
+        if item is None:
+            continue
+        if isinstance(item, list):
+            for x in item:
+                val = str(x).strip("[]'\" ")
+                if val and val.upper() != "NIL":
+                    offences_list.append(val)
+        elif isinstance(item, str) and item.strip().upper() not in ("NIL", ""):
+            for x in item.strip("[]'\" ").split(","):
+                val = x.strip("[]'\" ")
+                if val and val.upper() != "NIL":
+                    offences_list.append(val)
+    return Counter(offences_list)
+
+
+def render_abuseipdb_offences_donut_png_bytes(
+    records: list[dict[str, Any]],
+) -> tuple[bytes, list[dict[str, Any]]]:
+    """Generates an in-memory PNG donut chart for AbuseIPDB | Web offences."""
+    offence_counts = extract_abuseipdb_offence_counts(records)
+    total = sum(offence_counts.values())
+    counts_summary = [
+        {
+            "offence": label,
+            "count": count,
+            "pct": round((count / total) * 100.0, 1) if total else 0.0,
+        }
+        for label, count in offence_counts.most_common()
+    ]
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    try:
+        if offence_counts:
+            labels, values = zip(*offence_counts.most_common())
+            wedges, _ = ax.pie(
+                values,
+                startangle=140,
+                wedgeprops=dict(width=0.4, edgecolor="white"),
+            )
+            ax.legend(
+                wedges,
+                labels,
+                title="Offences",
+                loc="center left",
+                bbox_to_anchor=(1, 0, 0.5, 1),
+            )
+            ax.set_title(
+                "AbuseIPDB | Web Offences Distribution",
+                fontsize=13,
+                fontweight="bold",
+            )
+        else:
+            ax.text(
+                0.5,
+                0.5,
+                "No AbuseIPDB Offences Data",
+                ha="center",
+                va="center",
+                fontsize=11,
+            )
+            ax.axis("off")
+
+        plt.tight_layout()
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=300, bbox_inches="tight")
+        return buf.getvalue(), counts_summary
+    finally:
+        plt.close(fig)

@@ -1,0 +1,25 @@
+services:
+  gti-mcp-client:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gti-mcp-local:latest
+    container_name: gti-mcp-local
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8080
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}"
+      # Optional authentication (leave blank to disable login for local single-user use)
+      AUTH_ADMIN_PASSWORD_HASH: "${AUTH_ADMIN_PASSWORD_HASH:-}"
+      AUTH_TEAM_PASSWORD_HASH: "${AUTH_TEAM_PASSWORD_HASH:-}"
+      AUTH_TOKEN_SECRET: "${AUTH_TOKEN_SECRET:-}"
+      AUTH_SESSION_TTL_HOURS: "${AUTH_SESSION_TTL_HOURS:-8}"
+    volumes:
+      # Persist the downloaded MITRE ATT&CK STIX JSON bundle across container restarts
+      - mitre_stix_cache:/app/.cache
+    restart: unless-stopped
+
+volumes:
+  mitre_stix_cache:
