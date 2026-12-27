@@ -36,7 +36,7 @@ The single-page web dashboard (`gti-bulk-client/static/index.html`) integrates t
 
 ### 1. Bulk IOC Search (`gti_mcp` + AbuseIPDB)
 - **Automatic Refanging & Classification**: Paste mixed raw text or drag-and-drop `.csv` / `.txt` files. Automatically refangs defanged indicators (`hxxps://`, `[.]`, `(.)`, `[:]`, `[dot]`), deduplicates, and classifies into **File Hashes (MD5/SHA-1/SHA-256)**, **Domains**, **IPv4/IPv6 Addresses**, and **URLs** (safely filtering bare filenames and skipping unsupported types).
-- **Deterministic MCP Tool Dispatch**: Communicates directly with the bundled `gti_mcp` server over standard MCP `stdio` transport with configurable concurrency (`1–20` workers).
+- **Deterministic MCP Tool Dispatch**: Communicates directly with the bundled ![`gti_mcp` server](https://img.shields.io/badge/Keys-Strict%20BYOK-10B981) over standard MCP `stdio` transport with configurable concurrency (`1–20` workers).
 - **Automated Attribution Fallback & Alias Resolution**: When top-level Mandiant threat actor or malware family fields are absent, automatically queries GTI entity relationships (`related_threat_actors`, `malware_families`) and resolves cross-vendor threat actor aliases (**Microsoft**, **Recorded Future**, **CrowdStrike**) with in-session deduplicated caching.
 - **IP-Only AbuseIPDB Enrichment**: Concurrently enriches IP indicators via AbuseIPDB `/api/v2/check` with built-in rate limiting (`1.1s` interval) and automatic dual-key failover rotation (after 100 calls or HTTP `429`).
 - **Live NDJSON Streaming & Export**: Streams results row-by-row to the UI, generates high-DPI in-memory PNG donut charts (**VirusTotal Tags Distribution** and **AbuseIPDB Web Offences Distribution**), and exports structured 24-column investigation CSVs.
