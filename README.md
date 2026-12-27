@@ -35,6 +35,10 @@ Designed for SOC analysts, threat intelligence teams, and security engineers who
 The single-page web dashboard (`gti-bulk-client/static/index.html`) integrates two operational threat intelligence workflows:
 
 ### 1. Bulk IOC Search (`gti_mcp` + AbuseIPDB)
+
+<img width="2822" height="1446" alt="Bulk IOC Search2" src="https://github.com/user-attachments/assets/7a7abc55-2112-4254-8170-ae05a4701d39" />
+<img width="2834" height="1444" alt="Bulk IOC Search1" src="https://github.com/user-attachments/assets/7048436c-cff9-4ad4-805b-b58176625565" />
+
 - **Automatic Refanging & Classification**: Paste mixed raw text or drag-and-drop `.csv` / `.txt` files. Automatically refangs defanged indicators (`hxxps://`, `[.]`, `(.)`, `[:]`, `[dot]`), deduplicates, and classifies into **File Hashes (MD5/SHA-1/SHA-256)**, **Domains**, **IPv4/IPv6 Addresses**, and **URLs** (safely filtering bare filenames and skipping unsupported types).
 - **Deterministic MCP Tool Dispatch**: Communicates directly with the bundled ![`gti_mcp` server](https://img.shields.io/badge/Keys-Strict%20BYOK-10B981) over standard MCP `stdio` transport with configurable concurrency (`1–20` workers).
 - **Automated Attribution Fallback & Alias Resolution**: When top-level Mandiant threat actor or malware family fields are absent, automatically queries GTI entity relationships (`related_threat_actors`, `malware_families`) and resolves cross-vendor threat actor aliases (**Microsoft**, **Recorded Future**, **CrowdStrike**) with in-session deduplicated caching.
@@ -42,6 +46,10 @@ The single-page web dashboard (`gti-bulk-client/static/index.html`) integrates t
 - **Live NDJSON Streaming & Export**: Streams results row-by-row to the UI, generates high-DPI in-memory PNG donut charts (**VirusTotal Tags Distribution** and **AbuseIPDB Web Offences Distribution**), and exports structured 24-column investigation CSVs.
 
 ### 2. Threat Actor Intelligence (MITRE ATT&CK & Profiles)
+
+<img width="2804" height="1452" alt="Threat_actor_intel1" src="https://github.com/user-attachments/assets/15fec784-fcfa-4d4a-83c4-4f432715c905" />
+<img width="2836" height="1476" alt="Threat_actor_intel2" src="https://github.com/user-attachments/assets/8f487aa4-80b2-46ef-a66c-29b728e75d64" />
+
 - **MITRE ATT&CK Enterprise Matrix Heatmap**: Downloads and caches the official MITRE ATT&CK STIX 2.1 Enterprise bundle, maps GTI threat actor TTPs across all Enterprise tactics, and generates an interactive HTML matrix + technique frequency Excel workbook (`.xlsx`).
 - **Automated Threat Actor Profiles**: Generates styled Excel profiles summarizing attribution, motivation, targeted industries, targeted regions/countries, and key tactics (`Initial Access`, `Exfiltration`, `Impact`).
 
